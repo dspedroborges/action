@@ -91,7 +91,7 @@
 
   // ─────────────────────────────────────────────────────────────────
   // RESOLVE BEARER TOKEN
-  // Looks up the value as a localStorage key first, falls back to literal
+  // Looks up value as a localStorage key first, falls back to literal
   // ─────────────────────────────────────────────────────────────────
 
   function resolveBearer(bearer) {
@@ -99,6 +99,24 @@
     const stored = localStorage.getItem(bearer);
     if (stored != null && stored !== "") return stored;
     return bearer;
+  }
+
+  // ─────────────────────────────────────────────────────────────────
+  // DETECT METHOD + URL from x_get / x_post / x_put / x_patch / x_delete
+  // ─────────────────────────────────────────────────────────────────
+
+  const METHODS = ["get", "post", "put", "patch", "delete"];
+
+  function detectMethodAndUrl(el) {
+    for (const method of METHODS) {
+      const val = el.getAttribute("x_" + method);
+      if (val !== null) return { method: method.toUpperCase(), url: val };
+    }
+    return null;
+  }
+
+  function hasMethodAttr(el) {
+    return METHODS.some(m => el.hasAttribute("x_" + m));
   }
 
   // ─────────────────────────────────────────────────────────────────
@@ -265,25 +283,30 @@
   // ─────────────────────────────────────────────────────────────────
   // DECLARATIVE API  —  x_ attributes
   //
-  // Attributes:
-  //   x_url          required  fetch URL — supports :param tokens
-  //   x_method       POST (default) | GET | PUT | PATCH | DELETE
-  //   x_on           event name — default: submit for forms, click otherwise
-  //                  use "load" to fire immediately on page init
-  //   x_target       element id(s) to update — comma-separated (# optional)
-  //   x_template     template string or <template> element id — comma-separated
-  //   x_key          dot-path(s) into response — comma-separated
-  //   x_swap         replace (default) | append | prepend — comma-separated
-  //   x_bearer       localStorage key or literal token
-  //   x_body         static JSON body string
-  //   x_confirm      confirmation dialog message before firing
-  //   x_replace_url  update browser URL on success
-  //   x_loading      selector of loading indicator element
-  //   x_debounce     debounce delay in ms
-  //   x_cache        cache duration in ms
-  //   x_refetch      auto re-fetch interval in ms
-  //   x_success      JS expression — data is in scope
-  //   x_error        JS expression — err is in scope
+  // Method + URL (pick one):
+  //   x_get="url"      GET request
+  //   x_post="url"     POST request
+  //   x_put="url"      PUT request
+  //   x_patch="url"    PATCH request
+  //   x_delete="url"   DELETE request
+  //
+  // Other attributes:
+  //   x_on             event name — default: submit for forms, click otherwise
+  //                    use "load" to fire immediately on page init
+  //   x_target         element id(s) to update — comma-separated (# optional)
+  //   x_template       template string or <template> element id — comma-separated
+  //   x_key            dot-path(s) into response — comma-separated
+  //   x_swap           replace (default) | append | prepend — comma-separated
+  //   x_bearer         localStorage key or literal token
+  //   x_body           static JSON body string
+  //   x_confirm        confirmation dialog message before firing
+  //   x_replace_url    update browser URL on success
+  //   x_loading        selector of loading indicator element
+  //   x_debounce       debounce delay in ms
+  //   x_cache          cache duration in ms
+  //   x_refetch        auto re-fetch interval in ms
+  //   x_success        JS expression — data is in scope
+  //   x_error          JS expression — err is in scope
   // ─────────────────────────────────────────────────────────────────
 
   const wired = new WeakSet();
@@ -295,12 +318,14 @@
 
   function wireElement(el) {
     if (wired.has(el)) return;
-    if (!el.hasAttribute("x_url")) return;
+    if (!hasMethodAttr(el)) return;
     wired.add(el);
 
+    const { method, url } = detectMethodAndUrl(el);
+
     const config = {
-      url:        el.getAttribute("x_url"),
-      method:     el.getAttribute("x_method")      || "POST",
+      url,
+      method,
       on:         el.getAttribute("x_on")          || (el.tagName === "FORM" ? "submit" : "click"),
       loading:    el.getAttribute("x_loading")     || null,
       cache:      Number(el.getAttribute("x_cache"))     || 0,
@@ -323,7 +348,9 @@
 
   function init(root) {
     const ctx = (root instanceof Element) ? root : document;
-    ctx.querySelectorAll("[x_url]").forEach(wireElement);
+    METHODS.forEach(m => {
+      ctx.querySelectorAll("[x_" + m + "]").forEach(wireElement);
+    });
   }
 
   // ─────────────────────────────────────────────────────────────────
@@ -341,7 +368,7 @@
       for (const node of mutation.addedNodes) {
         if (!(node instanceof Element)) continue;
         wireElement(node);
-        node.querySelectorAll("[x_url]").forEach(wireElement);
+        node.querySelectorAll(METHODS.map(m => "[x_" + m + "]").join(",")).forEach(wireElement);
       }
     }
   }).observe(document.documentElement, { childList: true, subtree: true });
