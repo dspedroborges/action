@@ -91,6 +91,7 @@
 
   // ─────────────────────────────────────────────────────────────────
   // RESOLVE BEARER TOKEN
+  // Looks up the value as a localStorage key first, falls back to literal
   // ─────────────────────────────────────────────────────────────────
 
   function resolveBearer(bearer) {
@@ -108,35 +109,24 @@
     const {
       el,
       url,
-      method       = "POST",
-      targets      = [],
-      templates    = [],
-      keys         = [],
-      swaps        = [],
-      loading      = null,
-      loadingClass = null,
-      cache        = 0,
-      bearer       = null,
-      staticBody   = null,
-      errorTarget  = null,
-      replaceUrl   = null,
-      reset        = false,
-      onSuccess    = null,
-      onError      = null,
+      method     = "POST",
+      targets    = [],
+      templates  = [],
+      keys       = [],
+      swaps      = [],
+      loading    = null,
+      cache      = 0,
+      bearer     = null,
+      staticBody = null,
+      replaceUrl = null,
+      onSuccess  = null,
+      onError    = null,
     } = config;
 
     const loadingEl = loading ? document.querySelector(loading) : null;
     if (loadingEl) loadingEl.style.display = "";
-    if (loadingClass && el) el.classList.add(loadingClass);
-
-    // clear previous error
-    if (errorTarget) {
-      const errEl = document.querySelector(errorTarget);
-      if (errEl) errEl.innerHTML = "";
-    }
 
     try {
-      // collect body from form / input / static
       const body = {};
       if (staticBody) {
         Object.assign(body, typeof staticBody === "string" ? JSON.parse(staticBody) : staticBody);
@@ -154,7 +144,6 @@
         fetchUrl += (fetchUrl.includes("?") ? "&" : "?") + qs;
       }
 
-      // cache check
       const cacheKey = "ac:" + fetchUrl;
       if (cache) {
         try {
@@ -164,7 +153,6 @@
             if (Date.now() < parsed.expire) {
               applyTargets(parsed.data, targets, templates, keys, swaps);
               if (loadingEl) loadingEl.style.display = "none";
-              if (loadingClass && el) el.classList.remove(loadingClass);
               if (onSuccess) evalCallback(onSuccess, parsed.data);
               return;
             }
@@ -196,35 +184,20 @@
 
       applyTargets(data, targets, templates, keys, swaps);
 
-      // x_replace_url
-      if (replaceUrl) {
-        window.history.replaceState({}, "", replaceUrl);
-      }
-
-      // x_reset
-      if (reset && el && el.tagName === "FORM") el.reset();
+      if (replaceUrl) window.history.replaceState({}, "", replaceUrl);
 
       if (loadingEl) loadingEl.style.display = "none";
-      if (loadingClass && el) el.classList.remove(loadingClass);
       if (onSuccess) evalCallback(onSuccess, data);
 
     } catch (err) {
       if (loadingEl) loadingEl.style.display = "none";
-      if (loadingClass && el) el.classList.remove(loadingClass);
-
-      // x_error_target
-      if (errorTarget) {
-        const errEl = document.querySelector(errorTarget);
-        if (errEl) errEl.innerHTML = err.message || "An error occurred";
-      }
-
       if (onError) evalCallback(onError, err);
     }
   }
 
   function applyTargets(data, targets, templates, keys, swaps) {
     targets.forEach((selector, i) => {
-      const id = selector.startsWith('#') ? selector.slice(1) : selector;
+      const id = selector.startsWith("#") ? selector.slice(1) : selector;
       const el = document.getElementById(id);
       if (!el || !templates[i]) return;
       const content  = resolvePath(data, keys[i]);
@@ -276,13 +249,7 @@
 
     let handler = (e) => {
       if (event === "submit") e.preventDefault();
-
-      // x_confirm
-      if (config.confirm) {
-        const message = render(config.confirm, el.dataset || {});
-        if (!window.confirm(message)) return;
-      }
-
+      if (config.confirm && !window.confirm(config.confirm)) return;
       execute({ el, ...config });
     };
 
@@ -298,14 +265,25 @@
   // ─────────────────────────────────────────────────────────────────
   // DECLARATIVE API  —  x_ attributes
   //
-  // New attributes:
-  //   x_confirm        confirmation dialog message before firing
-  //   x_body           static JSON body string
-  //   x_replace_url    update browser URL on success
-  //   x_error_target   CSS selector to render error messages into
-  //   x_loading_class  class added to the trigger element while loading
-  //   x_debounce       debounce delay in ms
-  //   x_reset          reset form after success (no value needed)
+  // Attributes:
+  //   x_url          required  fetch URL — supports :param tokens
+  //   x_method       POST (default) | GET | PUT | PATCH | DELETE
+  //   x_on           event name — default: submit for forms, click otherwise
+  //                  use "load" to fire immediately on page init
+  //   x_target       element id(s) to update — comma-separated (# optional)
+  //   x_template     template string or <template> element id — comma-separated
+  //   x_key          dot-path(s) into response — comma-separated
+  //   x_swap         replace (default) | append | prepend — comma-separated
+  //   x_bearer       localStorage key or literal token
+  //   x_body         static JSON body string
+  //   x_confirm      confirmation dialog message before firing
+  //   x_replace_url  update browser URL on success
+  //   x_loading      selector of loading indicator element
+  //   x_debounce     debounce delay in ms
+  //   x_cache        cache duration in ms
+  //   x_refetch      auto re-fetch interval in ms
+  //   x_success      JS expression — data is in scope
+  //   x_error        JS expression — err is in scope
   // ─────────────────────────────────────────────────────────────────
 
   const wired = new WeakSet();
@@ -321,26 +299,23 @@
     wired.add(el);
 
     const config = {
-      url:          el.getAttribute("x_url"),
-      method:       el.getAttribute("x_method")        || "POST",
-      on:           el.getAttribute("x_on")            || (el.tagName === "FORM" ? "submit" : "click"),
-      loading:      el.getAttribute("x_loading")       || null,
-      loadingClass: el.getAttribute("x_loading_class") || null,
-      cache:        Number(el.getAttribute("x_cache"))        || 0,
-      bearer:       el.getAttribute("x_bearer")        || null,
-      refetch:      Number(el.getAttribute("x_refetch"))      || 0,
-      debounce:     Number(el.getAttribute("x_debounce"))     || 0,
-      confirm:      el.getAttribute("x_confirm")       || null,
-      staticBody:   el.getAttribute("x_body")          || null,
-      replaceUrl:   el.getAttribute("x_replace_url")   || null,
-      errorTarget:  el.getAttribute("x_error_target")  || null,
-      reset:        el.hasAttribute("x_reset"),
-      targets:      parseList(el.getAttribute("x_target")),
-      templates:    parseList(el.getAttribute("x_template")),
-      keys:         parseList(el.getAttribute("x_key")),
-      swaps:        parseList(el.getAttribute("x_swap") || "replace"),
-      onSuccess:    el.getAttribute("x_success")       || null,
-      onError:      el.getAttribute("x_error")         || null,
+      url:        el.getAttribute("x_url"),
+      method:     el.getAttribute("x_method")      || "POST",
+      on:         el.getAttribute("x_on")          || (el.tagName === "FORM" ? "submit" : "click"),
+      loading:    el.getAttribute("x_loading")     || null,
+      cache:      Number(el.getAttribute("x_cache"))     || 0,
+      bearer:     el.getAttribute("x_bearer")      || null,
+      refetch:    Number(el.getAttribute("x_refetch"))   || 0,
+      debounce:   Number(el.getAttribute("x_debounce"))  || 0,
+      confirm:    el.getAttribute("x_confirm")     || null,
+      staticBody: el.getAttribute("x_body")        || null,
+      replaceUrl: el.getAttribute("x_replace_url") || null,
+      targets:    parseList(el.getAttribute("x_target")),
+      templates:  parseList(el.getAttribute("x_template")),
+      keys:       parseList(el.getAttribute("x_key")),
+      swaps:      parseList(el.getAttribute("x_swap") || "replace"),
+      onSuccess:  el.getAttribute("x_success")     || null,
+      onError:    el.getAttribute("x_error")       || null,
     };
 
     action(el, config);

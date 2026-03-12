@@ -22,7 +22,7 @@ Add `x_url` to any element and it becomes interactive. Buttons fire on `click`, 
 <button
   x_url="/api/greet"
   x_method="GET"
-  x_target="#output"
+  x_target="output"
   x_template="<p>Hello, {{name}}!</p>">
   Say hello
 </button>
@@ -39,18 +39,15 @@ Add `x_url` to any element and it becomes interactive. Buttons fire on `click`, 
 | `x_url` | — | **Required.** Fetch URL. Supports `:param` tokens (see URL Variables). |
 | `x_method` | `POST` | HTTP method: `GET`, `POST`, `PUT`, `PATCH`, `DELETE` |
 | `x_on` | `click` / `submit` | Event that triggers the request. Use `load` to fire on page init. |
-| `x_target` | — | CSS selector(s) to update. Comma-separated for multiple. |
+| `x_target` | — | Element id(s) to update. Comma-separated. `#` prefix optional. |
 | `x_template` | — | HTML template string, or `id` of a `<template>` element. Comma-separated. |
 | `x_key` | — | Dot-path into the response JSON (e.g. `data.users`). Comma-separated. |
 | `x_swap` | `replace` | How to insert HTML: `replace`, `append`, or `prepend`. Comma-separated. |
-| `x_bearer` | — | Bearer token. Accepts a literal string or any JS expression. |
+| `x_bearer` | — | `localStorage` key to read the token from, or a literal token string. |
 | `x_body` | — | Static JSON body string. Sent as-is without needing a form. |
 | `x_confirm` | — | Shows a `confirm()` dialog with this message before firing. |
-| `x_reset` | — | Resets the form after a successful submit (no value needed). |
 | `x_replace_url` | — | Updates the browser URL via `history.replaceState` on success. |
-| `x_error_target` | — | CSS selector to render error messages into on failure. |
 | `x_loading` | — | CSS selector of a loading indicator element (shown during fetch). |
-| `x_loading_class` | — | Class added to the trigger element while the request is in flight. |
 | `x_debounce` | `0` | Debounce the trigger by N milliseconds. |
 | `x_cache` | `0` | Cache response in `localStorage` for this many milliseconds. |
 | `x_refetch` | `0` | Auto re-fetch on this interval (ms). |
@@ -67,15 +64,17 @@ Add `x_url` to any element and it becomes interactive. Buttons fire on `click`, 
 <button
   x_url="/api/users/1"
   x_method="GET"
-  x_target="#profile"
+  x_target="profile"
   x_template="<p>{{name}} — {{email}}</p>">
   Load
 </button>
+
+<div id="profile"></div>
 ```
 
 ### `<template>` element by id
 
-Pass the `id` of a `<template>` element as `x_template`. If the response key resolves to an array, the template is rendered once per item.
+Pass the `id` of a `<template>` element as `x_template`. If the response key resolves to an array, the template is rendered once per item and concatenated.
 
 ```html
 <template id="user-row">
@@ -90,7 +89,7 @@ Pass the `id` of a `<template>` element as `x_template`. If the response key res
   x_url="/api/users"
   x_method="GET"
   x_on="load"
-  x_target="#user-tbody"
+  x_target="user-tbody"
   x_template="user-row"
   x_key="users">
 </div>
@@ -108,7 +107,7 @@ Pass the `id` of a `<template>` element as `x_template`. If the response key res
 
 ```html
 <!-- :id resolved from hidden input — no JS needed -->
-<form x_url="/api/users/:id" x_method="PUT" x_reset>
+<form x_url="/api/users/:id" x_method="PUT">
   <input type="hidden" name="id" id="user-id">
   <input name="name" required>
   <button type="submit">Save</button>
@@ -121,14 +120,14 @@ Query params always take priority over hidden inputs with the same name.
 
 ## `x_on="load"`
 
-Fires the request immediately when the element is wired — on `DOMContentLoaded` or when added to the DOM dynamically.
+Fires the request immediately when the element is wired — on `DOMContentLoaded` or when the element is added to the DOM dynamically.
 
 ```html
 <div
   x_url="/api/stats"
   x_method="GET"
   x_on="load"
-  x_target="#stats"
+  x_target="stats"
   x_template="<span>{{count}} users</span>">
 </div>
 ```
@@ -141,10 +140,26 @@ Pairs naturally with `x_refetch` for polling:
   x_method="GET"
   x_on="load"
   x_refetch="5000"
-  x_target="#status"
+  x_target="status"
   x_template="<span>{{message}}</span>">
 </div>
 ```
+
+---
+
+## `x_bearer`
+
+Sets `Authorization: Bearer <token>`. Pass the `localStorage` key that holds the token — action.js reads it at request time. Falls back to a literal string if the key isn't found in `localStorage`.
+
+```html
+<!-- reads localStorage.getItem('access_token') -->
+<button x_url="/api/data" x_bearer="access_token">Load</button>
+
+<!-- used as a literal if not found in localStorage -->
+<button x_url="/api/data" x_bearer="my-hardcoded-token">Load</button>
+```
+
+If the value is empty or missing, the `Authorization` header is omitted.
 
 ---
 
@@ -178,20 +193,6 @@ Send a static JSON body without a form.
 
 ---
 
-## `x_reset`
-
-Resets the form after a successful submit. No value needed — just add the attribute.
-
-```html
-<!-- instead of x_success="this.reset()" -->
-<form x_url="/api/users" x_method="POST" x_reset>
-  <input name="name" required>
-  <button type="submit">Create</button>
-</form>
-```
-
----
-
 ## `x_replace_url`
 
 Updates the browser URL via `history.replaceState` after a successful request. Useful for pagination and search filters.
@@ -200,7 +201,7 @@ Updates the browser URL via `history.replaceState` after a successful request. U
 <button
   x_url="/api/users?page=2"
   x_method="GET"
-  x_target="#list"
+  x_target="list"
   x_template="user-row"
   x_replace_url="/users?page=2">
   Page 2
@@ -209,47 +210,9 @@ Updates the browser URL via `history.replaceState` after a successful request. U
 
 ---
 
-## `x_error_target`
-
-Renders the error message into a target element on failure, instead of handling it with `x_error` every time.
-
-```html
-<form
-  x_url="/api/login"
-  x_method="POST"
-  x_error_target="#login-error">
-  <input name="email" required>
-  <input name="password" type="password" required>
-  <button type="submit">Login</button>
-</form>
-
-<div id="login-error"></div>
-```
-
----
-
-## `x_loading_class`
-
-Adds a CSS class to the triggering element while the request is in flight.
-
-```css
-.loading { opacity: 0.5; pointer-events: none; }
-```
-
-```html
-<button
-  x_url="/api/data"
-  x_method="GET"
-  x_loading_class="loading">
-  Load
-</button>
-```
-
----
-
 ## `x_debounce`
 
-Debounces the trigger by N milliseconds. Essential for search inputs so you're not firing on every keystroke.
+Debounces the trigger by N milliseconds. Essential for search inputs.
 
 ```html
 <input
@@ -259,27 +222,10 @@ Debounces the trigger by N milliseconds. Essential for search inputs so you're n
   x_method="GET"
   x_on="input"
   x_debounce="350"
-  x_target="#results"
+  x_target="results"
   x_template="user-row"
   x_key="users">
 ```
-
----
-
-## Bearer Authentication
-
-`x_bearer` sets `Authorization: Bearer <token>`. Accepts a literal string or any JS expression evaluated at request time.
-
-```html
-<!-- literal -->
-<button x_url="/api/data" x_bearer="my-token">Load</button>
-
-<!-- JS expression — re-evaluated on each request -->
-<button x_url="/api/data" x_bearer="localStorage.getItem('token')">Load</button>
-<button x_url="/api/data" x_bearer="window.AUTH_TOKEN">Load</button>
-```
-
-If the expression throws or returns empty, the header is omitted.
 
 ---
 
@@ -291,7 +237,7 @@ Comma-separate `x_target`, `x_template`, `x_key`, and `x_swap` to update multipl
 <button
   x_url="/api/dashboard"
   x_method="GET"
-  x_target="#stats, #recent-list"
+  x_target="stats, recent-list"
   x_template="stat-card, activity-row"
   x_key="stats, recentActivity"
   x_swap="replace, append">
@@ -321,9 +267,24 @@ Cache the response in `localStorage` for a given number of milliseconds.
   x_method="GET"
   x_on="load"
   x_cache="300000"
-  x_target="#config"
+  x_target="config"
   x_template="<span>{{value}}</span>">
 </div>
+```
+
+---
+
+## Callbacks
+
+`x_success` and `x_error` are JS expressions. `data` and `err` are in scope respectively.
+
+```html
+<form
+  x_url="/api/login"
+  x_success="localStorage.setItem('token', data.token); window.location = '/app'"
+  x_error="alert('Login failed: ' + err.message)">
+  ...
+</form>
 ```
 
 ---
@@ -340,8 +301,8 @@ action.action('#search', {
   method: 'GET',
   on: 'input',
   debounce: 350,
-  bearer: "localStorage.getItem('token')",
-  targets: ['#results'],
+  bearer: 'access_token',
+  targets: ['results'],
   templates: ['user-row'],
   keys: ['users'],
 });
@@ -369,8 +330,6 @@ action.init(document.getElementById('dynamic-section'));
 ---
 
 ## CRUD Example
-
-A complete Create / Read / Update / Delete example using JSONPlaceholder, showcasing all features.
 
 ```html
 <!DOCTYPE html>
@@ -419,20 +378,18 @@ A complete Create / Read / Update / Delete example using JSONPlaceholder, showca
     + New Post
   </button>
 
-  <!-- auto-loads on page init -->
   <div
     x_url="https://jsonplaceholder.typicode.com/posts"
     x_method="GET"
     x_on="load"
-    x_target="#post-tbody"
+    x_target="post-tbody"
     x_template="post-row">
   </div>
 
-  <!-- hidden reload trigger -->
   <button id="reload" style="display:none"
     x_url="https://jsonplaceholder.typicode.com/posts"
     x_method="GET"
-    x_target="#post-tbody"
+    x_target="post-tbody"
     x_template="post-row">
   </button>
 
@@ -452,7 +409,7 @@ A complete Create / Read / Update / Delete example using JSONPlaceholder, showca
     x_method="GET"
     x_on="input"
     x_debounce="400"
-    x_target="#search-results"
+    x_target="search-results"
     x_template="post-row">
   <table border="1">
     <tbody id="search-results"></tbody>
@@ -465,9 +422,8 @@ A complete Create / Read / Update / Delete example using JSONPlaceholder, showca
     <form
       x_url="https://jsonplaceholder.typicode.com/posts"
       x_method="POST"
-      x_reset
-      x_error_target="#create-error"
       x_success="
+        this.reset();
         document.getElementById('create-section').style.display = 'none';
         document.getElementById('reload').click();
       ">
@@ -480,19 +436,15 @@ A complete Create / Read / Update / Delete example using JSONPlaceholder, showca
         Cancel
       </button>
     </form>
-    <div id="create-error" style="color:red"></div>
   </div>
 
   <!-- ── EDIT ── -->
 
   <div id="edit-section" style="display:none">
     <h2>Edit Post</h2>
-    <!-- :id resolved from hidden input — no JS query string sync needed -->
     <form
       x_url="https://jsonplaceholder.typicode.com/posts/:id"
       x_method="PUT"
-      x_reset
-      x_error_target="#edit-error"
       x_success="
         document.getElementById('edit-section').style.display = 'none';
         document.getElementById('reload').click();
@@ -507,7 +459,6 @@ A complete Create / Read / Update / Delete example using JSONPlaceholder, showca
         Cancel
       </button>
     </form>
-    <div id="edit-error" style="color:red"></div>
   </div>
 
   <script src="action.js" defer></script>
@@ -523,9 +474,8 @@ A complete Create / Read / Update / Delete example using JSONPlaceholder, showca
 | `x_on="load"` | Auto-loads the post list on page init |
 | `x_confirm` | Asks "Delete post #N?" before firing DELETE |
 | `x_debounce` | Waits 400ms after typing before searching |
-| `x_reset` | Resets create/edit forms after success |
-| `x_error_target` | Shows error messages under each form |
 | Hidden input `:id` | Edit form resolves `PUT /posts/:id` with no JS |
+| `x_bearer` | Add `x_bearer="access_token"` to any request that needs auth |
 
 ---
 
